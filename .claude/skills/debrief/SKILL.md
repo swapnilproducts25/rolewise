@@ -26,3 +26,5 @@ Ask only what isn't already known:
 - `coach/learnings.md` → "Interview observations": one line per pattern (e.g. "CTOs probe technical depth of AI work").
 - Tracker: `update <id> --note "debrief: <score>, <1-line>" --set last_round=<round> gut=<1-5>`; set `next-action`/`next-date` (thank-you note today, check-in in 3–5 working days).
 - Draft a short thank-you note to the interviewer(s) if appropriate; sending needs the user's yes.
+- Update the living prep pack (`/prep <id> debrief <round>`): mark the round done, add the lessons, deepen the next round,
+  and re-deliver it (Google Doc + emailed PDF).

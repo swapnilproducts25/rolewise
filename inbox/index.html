@@ -26,6 +26,9 @@
   header p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
   h2 { margin: 0 0 6px; font-size: 12px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
   section { display: grid; gap: 8px; }
+  details > summary { cursor: pointer; margin: 4px 0 8px; font-size: 12px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+  details[open] > summary { margin-bottom: 10px; }
+  details > div, details > p { margin-bottom: 8px; }
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
   .card { padding: 12px 14px; display: grid; gap: 6px; }
   .card .t { font-weight: 600; }
@@ -94,14 +97,15 @@
     <div class="live" id="p-live"></div>
   </section>
   <div class="panel bar" id="confirm" hidden></div>
-  <section id="firstbox" class="first" hidden><h2>Do these first</h2><div class="panel rows" id="first"></div></section>
+  <section id="firstbox" class="first" hidden><h2 id="firsth">Today</h2><div class="panel rows" id="first"></div></section>
   <section id="needs" hidden><h2>Needs you</h2><div id="cards" class="list" style="display:grid;gap:8px"></div></section>
+  <details id="morebox" hidden><summary id="moreh">More ready</summary>
   <div id="queue"><div class="panel empty">Your ready jobs appear here after Rolewise's next run, grouped by location,
-    newest postings first. Tap Applied, Later or Skip on any of them; the next run acts on it.</div></div>
-  <section id="soonbox" class="soon" hidden><h2 id="soonh">Coming next</h2>
+    newest postings first. Tap Applied, Later or Skip on any of them; the next run acts on it.</div></div></details>
+  <details id="soonbox" class="soon" hidden><summary id="soonh">Coming next</summary>
     <p class="note">Shortlisted and being prepared (CV and cover letter), best and newest first. Tap Prepare first to move
       one up, or Skip so no time goes on it.</p>
-    <div id="soon" style="display:grid;gap:8px"></div></section>
+    <div id="soon" style="display:grid;gap:8px"></div></details>
   <section id="donebox" hidden><h2>Waiting for the next run</h2><div class="panel card" id="done"></div></section>
   <p class="note">Your taps are saved here at once. Rolewise applies them on its next run (every morning, and whenever
     the add-on syncs) and clears them from this list.</p>
@@ -209,13 +213,15 @@
     const jobs = (current.jobs || []).slice().sort((a, b) => rank(b) - rank(a));
     const live = jobs.filter(j => !pendingFor(j.id));
     const best = live[0] && live[0].id;
-    // Do these first: every new posting, then the best-ranked others, up to 3 (more if several are new).
-    const first = live.filter(j => j.urgency === "new").concat(live.filter(j => j.urgency !== "new" && j.urgency !== "old"))
-      .slice(0, Math.max(3, live.filter(j => j.urgency === "new").length));
+    // Today: the best few by fit and freshness (same list, same order as the laptop add-on's queue). The rest fold away.
+    const first = live.slice(0, current.queue_today || 12);
     const firstIds = new Set(first.map(j => j.id));
     $("firstbox").hidden = !first.length;
+    $("firsth").textContent = `Today · ${first.length} of ${live.length}`;
     $("first").innerHTML = first.map(j => jobRow(j, { nudge: nudge(j, best) })).join("");
     const rest = jobs.filter(j => !firstIds.has(j.id));
+    $("morebox").hidden = !rest.length;
+    $("moreh").textContent = `More ready · ${rest.length}`;
     const groups = [...new Set(ORDER.concat(rest.map(j => j.group || "Other")))].map(g => [g, rest.filter(j => (j.group || "Other") === g)]).filter(([, l]) => l.length);
     $("queue").innerHTML = jobs.length ? groups.map(([g, l]) => {
       const fresh = l.filter(j => j.urgency === "new").length;

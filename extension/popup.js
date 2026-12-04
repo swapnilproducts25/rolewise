@@ -10,7 +10,7 @@ const status = () => fetch(chrome.runtime.getURL("kits/status.json")).then(r => 
 const split = label => { const [co, ...rest] = String(label).split(" · "); return [co, rest.join(" · ")]; };
 // Only jobs that need a different route get a tag; the hover text says how.
 const TAGS = {
-  "easy-apply": ["Easy Apply", "On LinkedIn: click Easy Apply, then Fill this step on each step"],
+  "easy-apply": ["Easy Apply", "Opens on LinkedIn and fills every step by itself; you click Submit application"],
   "company-site": ["Company site", "Click Apply on LinkedIn; on the company's form click Fill page"],
   "linkedin": ["LinkedIn", "If LinkedIn shows Easy Apply, use it; otherwise apply on the company site with Fill page"],
 };
@@ -88,30 +88,33 @@ async function render() {
   const ready = index.filter(k => k.status === "ready" && k.urls.length && !done.includes(k.id))
     .sort((a, b) => rank(b) - rank(a));
   const coming = index.filter(k => k.status === "preparing").length;
-  const row = k => {
+  const row = (k, detail) => {
     const [co, role] = split(k.label);
     const tag = TAGS[k.mode];
-    const fitHint = ["Fit score", k.location, k.salary_eur ? `pay ~€${Math.round(k.salary_eur / 1000)}k/yr` : ""].filter(Boolean).join(" · ");
-    return `<div class="row"><div class="job" data-url="${esc(k.urls[0])}" title="${esc(k.location || "Open the form; it fills itself")}">` +
+    const pay = k.salary_eur ? `~€${Math.round(k.salary_eur / 1000)}k/yr` : "";
+    const fitHint = ["Fit score", k.location, pay].filter(Boolean).join(" · ");
+    // "Today" rows carry what you need to decide without opening the job: where, pay, and why it fits.
+    const meta = detail ? [k.location, pay].filter(Boolean).join(" · ") : "";
+    return `<div class="row"><div class="job" data-url="${esc(k.urls[0])}" title="${esc(k.why || k.location || "Open the form; it fills itself")}">` +
       `<div class="co">${esc(co)}${tag ? `<span class="tag" title="${esc(tag[1])}">${tag[0]}</span>` : ""}</div>` +
-      `<div class="role">${esc(role)}</div></div>` +
+      `<div class="role">${esc(role)}</div>` +
+      (meta ? `<div class="meta">${esc(meta)}</div>` : "") +
+      (detail && k.why ? `<div class="why">${esc(k.why)}</div>` : "") + `</div>` +
       ageChip(k) +
       (k.fit ? `<span class="fit" title="${esc(fitHint)}">${k.fit}</span>` : "") +
       `<button class="x" data-id="${esc(k.id)}" title="Skip this job">✕</button></div>`;
   };
-  // Grouped by location, in the order you prefer them; freshest good jobs first inside each group.
-  // Postings over 3 weeks old go to a closed "Older" list at the end: apply or skip them when you have time.
-  const current = ready.filter(k => k.urgency !== "old"), older = ready.filter(k => k.urgency === "old");
-  const groups = [...new Set(GROUP_ORDER.concat(current.map(k => k.group || "Other")))]
-    .map(g => [g, current.filter(k => (k.group || "Other") === g)]).filter(([, ks]) => ks.length);
+  // "Today": the best few (fit + freshness, same order as the Rolewise Inbox on your phone), with the details to
+  // decide at a glance. The rest fold away, grouped by location in the order you prefer them.
+  const todayN = st.queue_today || 12;
+  const today = ready.slice(0, todayN), rest = ready.slice(todayN);
+  const groups = [...new Set(GROUP_ORDER.concat(rest.map(k => k.group || "Other")))]
+    .map(g => [g, rest.filter(k => (k.group || "Other") === g)]).filter(([, ks]) => ks.length);
   let html = ready.length
-    ? groups.map(([g, ks]) => {
-        const fresh = ks.filter(k => k.urgency === "new").length;
-        return `<h2>${esc(g)} · ${ks.length}${fresh ? ` · ${fresh} new` : ""}</h2>` + ks.map(row).join("");
-      }).join("")
+    ? `<h2>Today · ${today.length} of ${ready.length}</h2>` + today.map(k => row(k, true)).join("")
     : `<h2>Ready to submit</h2><p class="note">Nothing ready. New jobs arrive with the morning run.</p>`;
-  if (older.length) html += `<details class="older"><summary>Older postings (3+ weeks) · ${older.length}</summary>` +
-    older.map(row).join("") + `</details>`;
+  if (rest.length) html += `<details class="more"><summary>More ready · ${rest.length}</summary>` +
+    groups.map(([g, ks]) => `<h2>${esc(g)} · ${ks.length}</h2>` + ks.map(k => row(k, false)).join("")).join("") + `</details>`;
   if (coming) html += `<p class="note">${coming} more being prepared</p>`;
   list.innerHTML = html;
   list.querySelectorAll(".job[data-url]").forEach(a => a.onclick = () => chrome.tabs.create({ url: a.dataset.url + "#rolewise-fill" }));

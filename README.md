@@ -23,17 +23,20 @@ Free and open source. Your data stays in your own accounts.
 - **Finds warm referrals** in your own LinkedIn connections at the companies you apply to (optional data import),
   and drafts the message for you to send.
 - **Tracks every application** by reading your Gmail for confirmations, rejections and interview invites.
-- **Prepares you for interviews** and helps afterwards with debriefs, follow-ups and offer negotiation.
+- **Prepares you for interviews**: one living pack per company covering every round to the offer, updated after each
+  stage and debrief, as a Google Doc (one "start here" link for all your interviews) plus a PDF in your email. Helps
+  afterwards with debriefs, follow-ups and offer negotiation.
 - **Coaches you** each week: what's working and what to change.
 - Optional **Rolewise Fill** Chrome add-on (laptop): a queue of ready jobs; one click opens the form and fills it
   (CV, cover letter, answers, salary band, dropdowns). Works on Greenhouse, Lever, Ashby, Workable, SmartRecruiters,
-  Homerun, LinkedIn Easy Apply (step by step, you click Next) and **Workday**: there it fills every page (your work
+  Homerun, LinkedIn Easy Apply (it fills every step and stops on Review) and **Workday**: there it fills every page (your work
   history, each degree, languages, the questions) and stops on Review; you only sign in and click Submit. Any other
   form works with **Fill this page** (Alt+Shift+F). You check the form and click Submit. Queued jobs open the
   company's own application form, not the LinkedIn post, and a posting that has closed leaves your queue by itself. Skip, Pause and interview Debrief notes are
   one click in the add-on. Setup needs Chrome, Python and Git on your laptop and one command, `python scripts/setup_fill.py` (about 10 minutes).
-  Optional: your own Anthropic API key in the add-on's settings adds **✨ Draft / Redraft / Shorter** under unusual
-  questions, written into the field from your CV and the job description (a fraction of a cent per answer).
+  Optional: your own Anthropic API key in the add-on's settings, and open questions ("Why us?") are **drafted
+  automatically** as the form fills, from your CV and the job description, outlined for you to check; **Redraft /
+  Shorter** refine them (a fraction of a cent per answer).
 
 ## What you need
 - A Claude **Pro or Max** plan (claude.ai).

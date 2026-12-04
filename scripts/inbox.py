@@ -78,6 +78,7 @@ def export(briefing=None):
     user = yaml.safe_load(USER_FILE.read_text(encoding="utf-8")) or {}
     doc = {"updated_at": f"{today}T{__import__('datetime').datetime.now().strftime('%H:%M:%S')}",
            "paused": bool(user.get("paused")), "paused_until": str(user.get("paused_until") or ""), "jobs": out,
+           "queue_today": prefs.get("queue_today") or 12,
            "upcoming": upcoming, "progress": progress, "dashboard_url": user.get("dashboard_url") or "", "cards": cards}
     (ROOT / "inbox").mkdir(exist_ok=True)
     (ROOT / "inbox" / "current.json").write_text(json.dumps(doc, indent=1, ensure_ascii=False), encoding="utf-8")

@@ -40,7 +40,7 @@ Change anything, any time, in plain words: open a session in claude.ai/code and 
 `/debrief <company>` after one, `/coach` for a weekly review.
 
 **Optional, if you have a laptop with Chrome:** the **Rolewise Fill** add-on fills application forms for you, including
-LinkedIn Easy Apply (step by step) and any other form via **Fill this page**. It needs Chrome, Python and Git on that
+LinkedIn Easy Apply (every step, you click Submit) and any other form via **Fill this page**. It needs Chrome, Python and Git on that
 laptop (about 10 minutes): `git clone` your copy, then run `python scripts/setup_fill.py` in it. The script does the
 setup; you click **Load unpacked** in Chrome when it asks (Chrome only allows that by hand). Add your own Anthropic API key in its settings for **✨ Draft** answers inside forms.
 

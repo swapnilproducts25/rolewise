@@ -13,6 +13,8 @@ run_mode: cloud               # cloud (default: claude.ai/code + a daily routine
 fill_addon: false             # true once Rolewise Fill is installed on a laptop
 drive_folder_id: ""           # created by /onboard (a private "Rolewise" folder in your Drive)
 inbox_url: ""                 # created by /onboard: your private Rolewise Inbox page (one-tap Applied/Later/Skip/Pause)
+prep_folder_id: ""             # Drive folder "Interview prep" (created by /prep the first time)
+prep_index_doc: ""             # Google Doc "Interview prep - start here": one link to every live prep pack
 dashboard_url: ""             # optional
 github_repo: ""               # your private copy, e.g. yourname/rolewise
 timezone: ""                  # e.g. Europe/London

@@ -10,7 +10,7 @@ changed later with `/profile`. Be warm and brief, plain words, no jargon. One me
 
 ## 0. Where are we running?
 - **Web/phone (default)**: a claude.ai/code session on their own private GitHub copy (a cloud machine; no Chrome,
-  no LibreOffice by default). Set `run_mode: cloud`, `fill_addon: false`. Run `pip install python-docx pyyaml pymupdf` and
+  no LibreOffice by default). Set `run_mode: cloud`, `fill_addon: false`. Run `pip install python-docx pyyaml pymupdf markdown` and
   use `python` for every script.
 - **Laptop**: Claude Code on their own computer. Run `python scripts/check_setup.py` and fix what it flags (it prints
   the exact command for each). Set `run_mode: laptop`.
@@ -84,7 +84,7 @@ Close the round with: "That's all I need. You can change any of this any time: j
   connectors, allowed tools Bash, Read, Write, Edit, Glob, Grep, WebSearch, WebFetch, ArtifactData, Artifact and **Agent** (the CV writer and
   reviewer agents), prompt:
   > Run Rolewise's /daily loop for the user in profile/user.yaml. Start with `git pull --rebase` and
-  > `pip install python-docx pyyaml pymupdf`. Follow CLAUDE.md hard rules: never submit an application or send any message
+  > `pip install python-docx pyyaml pymupdf markdown`. Follow CLAUDE.md hard rules: never submit an application or send any message
   > except the daily briefing to the user's own email. Prepare jobs (CV, cover letter, answers) and send the briefing.
   > End with a commit and `git push`.
   If the tool isn't available, give them the same settings to paste at claude.ai/code/routines.
@@ -106,8 +106,8 @@ Set `fill_addon: true`. Skip it on phone-only setups. Then:
 - **✨ Draft in forms** (optional): explain it needs their own Anthropic API key (console.anthropic.com → Billing,
    then API keys), billed separately from their Claude plan, a fraction of a cent per answer. They paste it on the
    add-on's options page themselves; never ask for the key in chat.
-- Show the three ways to fill: a job in the add-on's queue; LinkedIn Easy Apply (click Easy Apply, then Fill this
-   step on each step); any other form via the icon → **Fill this page** (Alt+Shift+F).
+- Show the three ways to fill: a job in the add-on's queue; LinkedIn Easy Apply (opened from the queue, it fills every step
+   and stops on Review; the user clicks Submit application); any other form via the icon → **Fill this page** (Alt+Shift+F).
 
 ## 6. First results
 Run the `discover` skill once (small: 10–15 roles), then render and send a first briefing to their email

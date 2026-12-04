@@ -26,3 +26,8 @@ extension/native/rolewise_host.bat
 extension/native/rolewise_host.sh
 extension/native/com.rolewise.fill.json
 inbox/current.json
+
+# Interview prep renders (scripts/prep_doc.py): rebuilt from prep.md
+applications/*/prep.html
+applications/*/prep.gdoc.md
+applications/*/_prep_pdf/

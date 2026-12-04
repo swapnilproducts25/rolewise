@@ -9,8 +9,8 @@
     chrome.runtime.sendMessage({ type: "rolewise-file", path, as }, res =>
       res && res.ok ? resolve(res.data) : reject(new Error((res && res.error) || "kit not found"))));
   const dataUrlToBlob = async url => (await fetch(url)).blob();
-  // Multi-step sites (LinkedIn Easy Apply, Workday): the user opens each step; Rolewise fills only the step on
-  // screen when asked, never on page load, and never clicks Next, Review or Submit.
+  // Multi-step sites (LinkedIn Easy Apply, Workday): Rolewise fills each step and clicks Next / Save and Continue at a
+  // human pace, and stops on the Review step. It never clicks Submit.
   const LINKEDIN = location.hostname.endsWith("linkedin.com");
   // Workday has its own mode (wdStart below): Rolewise fills every page and clicks Save and Continue up to Review.
   const WORKDAY = /myworkday(jobs)?\.com$/.test(location.hostname);
@@ -594,7 +594,8 @@
   const setTab = (text, colour) => { tab.textContent = text; tab.style.background = colour || "#1d3461"; };
   const refreshState = () => {
     if (busy) return;
-    btn.textContent = STEP_MODE ? "Fill this step" : WORKDAY ? (wdActive() ? "Continue filling" : "Fill all pages") : "Fill with Rolewise";
+    btn.textContent = LINKEDIN ? ((ss.get(LI_KEY) || "").startsWith("paused:") ? "Continue filling" : "Fill all steps")
+      : WORKDAY ? (wdActive() ? "Continue filling" : "Fill all pages") : "Fill with Rolewise";
     btn.style.display = alreadyFilled() ? "none" : "block";   // filled: the job now is to review and submit
     if (alreadyFilled()) body.innerHTML ||= `Filled. Review the form and click its Submit button.${again}`;
   };
@@ -627,6 +628,7 @@
       // Opened from the briefing's "Open & fill" button (#rolewise-fill): fill once, automatically.
       if (want && !STEP_MODE && !autoDone && /(rolewise|jobify)-fill/.test(location.hash) && !alreadyFilled()) { autoDone = true; btn.click(); }
       if (WORKDAY) wdTick();
+      if (LINKEDIN) liTick();
     };
     // Note when you click the form's own Submit button on a page Rolewise filled.
     document.addEventListener("click", e => {
@@ -656,7 +658,7 @@
     // A field inside a web component (SmartRecruiters): the bar goes under the component, in the page itself.
     let anchor = el;
     while (anchor.getRootNode && anchor.getRootNode().host) anchor = anchor.getRootNode().host;
-    if (anchor.nextElementSibling && anchor.nextElementSibling.dataset && anchor.nextElementSibling.dataset.rolewiseBar) return;
+    if (anchor.nextElementSibling && anchor.nextElementSibling.dataset && anchor.nextElementSibling.dataset.rolewiseBar) return null;
     const bar = document.createElement("div");
     bar.dataset.rolewiseBar = "1";
     bar.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0 10px;font:13px/1.3 -apple-system,Segoe UI,Arial,sans-serif";
@@ -697,23 +699,39 @@
     refine.forEach(([b, how]) => { b.hidden = !el.value; b.onclick = () => ask(how); });
     bar.append(draftBtn, ...refine.map(r => r[0]), status);
     anchor.insertAdjacentElement("afterend", bar);
+    return { el, question, ask, status };
   }
   function addDraftBars(kit, controls, labels) {
+    const bars = [];
     for (const el of controls) {
       if (!el.isConnected || el.offsetParent === null || !freeText(el)) continue;
       const q = labelFor(el);
       // Open questions, drafted answers, and every written answer already in a text box (Redraft, Shorter...).
       const written = el.tagName === "TEXTAREA" && norm(el.value).length > 40;
-      if ((labels.includes(q) || written) && draftable(q)) draftBar(el, kit, q);
+      if ((labels.includes(q) || written) && draftable(q)) { const b = draftBar(el, kit, q); if (b) bars.push(b); }
     }
+    return bars;
+  }
+  // Open questions are drafted straight away (Settings: "Draft open questions automatically", on by default), one at
+  // a time, with the user's own API key. Returns the questions now answered; each stays outlined blue to check.
+  const settings = () => new Promise(r => chrome.storage.local.get({ apiKey: "", autoDraft: true }, r));
+  async function autoDraft(bars, missing, progress = () => {}) {
+    const s = await settings();
+    if (!s.apiKey || !s.autoDraft) return [];
+    const todo = bars.filter(b => !norm(b.el.value) && missing.includes(b.question));
+    const done = [];
+    for (const [i, b] of todo.entries()) {
+      progress(`Writing answer ${i + 1} of ${todo.length}: ${b.question.slice(0, 60)}…`);
+      await b.ask("");
+      if (norm(b.el.value)) done.push(b.question);
+    }
+    return done;
   }
 
-  async function run(kitId) {
+  // opts.auto: one step of the LinkedIn autopilot (liTick), which checks the daily cap and clicks Next itself.
+  async function run(kitId, opts = {}) {
     if (WORKDAY) return wdStart(kitId);
-    if (LINKEDIN && await linkedinCapReached(kitId)) {
-      show("You've reached today's 15 LinkedIn applications. Rolewise keeps this cap to protect your account; carry on tomorrow.");
-      return;
-    }
+    if (LINKEDIN && !opts.auto) return liStart(kitId);
     ROOT = (LINKEDIN && linkedinModal()) || document;
     show(STEP_MODE ? "Filling this step…" : "Filling… this takes about 10 seconds.");
     setBusy(true);
@@ -732,6 +750,11 @@
       r = again2;
     }
     try { sessionStorage.setItem(filledKey(), "1"); sessionStorage.setItem("rolewise:lastKit", kitId); } catch (e) {}
+    // Open questions: draft them now, so they arrive filled (outlined blue to check), not as a button to press.
+    const bars = addDraftBars(kit, deepAll(ROOT, "textarea, input[type=text]"), r.missing.concat(r.drafted || []));
+    const auto = await autoDraft(bars, r.missing, msg => { body.textContent = msg; });
+    if (auto.length) { r.missing = r.missing.filter(m => !auto.includes(m)); r.drafted = [...new Set((r.drafted || []).concat(auto))]; }
+    const keyless = !auto.length && bars.some(b => !norm(b.el.value)) && !(await settings()).apiKey;
     setBusy(false);
     const esc = x => String(x).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
     // "✨ Draft" is offered only for written answers, never for dropdowns or pickers.
@@ -750,7 +773,8 @@
       ${r.missing.length ? sec("#9a5b00", `${r.missing.length} for you to answer`, list(r.missing, "m"))
         : sec("#1f7a4d", "Everything is filled", "")}
       ${r.drafted.length ? sec("#3b6fd8", `${r.drafted.length} written for you, check the wording`, list(r.drafted, "d")) : ""}
-      <div style="margin-top:10px;font-weight:600">${STEP_MODE ? "Check this step, then click Next. On the next step, click Fill this step again." : "Then review and click the form's Submit button."}</div>
+      ${keyless ? `<div style="margin-top:8px;font-size:12px;color:#5b6880">Add your Anthropic API key in Rolewise Fill's settings and open questions get drafted automatically.</div>` : ""}
+      <div style="margin-top:10px;font-weight:600">${opts.auto ? (r.missing.length ? "Answer these, then click Continue filling." : "Moving to the next step…") : "Then review and click the form's Submit button."}</div>
       <details style="margin-top:8px;font-size:12px;color:#5b6880"><summary style="cursor:pointer">${plain.length} answers filled${ticks ? ` · ${ticks} consent box${ticks > 1 ? "es" : ""} ticked` : ""}</summary>
         <ul style="margin:4px 0 0;padding-left:18px">${plain.map(x => `<li>${esc(short(x))}</li>`).join("")}</ul></details>
       ${again}`);
@@ -762,17 +786,112 @@
       const el = deepAll(ROOT, "input, select, textarea").find(c => labelFor(c) === want || questionLabel(c) === want);
       if (el) { el.scrollIntoView({ block: "center", behavior: "smooth" }); try { el.focus({ preventScroll: true }); } catch (err) {} }
     });
-    addDraftBars(kit, deepAll(ROOT, "textarea, input[type=text]"), r.missing.concat(r.drafted || []));
     // Get out of the way of the form's own Submit button: collapse to the edge tab, which keeps the status.
     if (r.missing.length) {
       setTab(`${r.missing.length} TO CHECK`, "#9a5b00");
       const first = document.querySelector("[data-rolewise-missing]");
       if (first) first.scrollIntoView({ block: "center", behavior: "smooth" });
-    } else setTab("FILLED ✓", "#1f7a4d");
+    } else setTab(opts.auto ? "FILLING…" : "FILLED ✓", opts.auto ? "#1d3461" : "#1f7a4d");
     // Stay on screen until you submit, docked at the top right, clear of the form's Submit button at the bottom.
     ui.style.top = "12px";
     panel.style.maxHeight = "45vh";
+    return r;
   }
+
+  // Answers Rolewise wrote on earlier pages or steps of this application, listed again where you review it.
+  const noteDrafted = qs => { try { const a = JSON.parse(sessionStorage.getItem("rolewise:drafted") || "[]");
+    sessionStorage.setItem("rolewise:drafted", JSON.stringify([...new Set(a.concat(qs))])); } catch (e) {} };
+  const draftedNote = () => {
+    let a = []; try { a = JSON.parse(sessionStorage.getItem("rolewise:drafted") || "[]"); sessionStorage.removeItem("rolewise:drafted"); } catch (e) {}
+    return a.length ? `<div style="margin-top:6px;color:#3b6fd8"><b>${a.length} answer${a.length > 1 ? "s" : ""} written by Rolewise:</b> ` +
+      `${a.map(q => escH(q.slice(0, 50))).join("; ")}. Check the wording on this page.</div>` : "";
+  };
+
+  // ---------- LinkedIn Easy Apply ----------
+  // Opened from the queue (or "Fill all steps"): Rolewise clicks Easy Apply, fills each step, drafts open questions,
+  // and clicks Next / Review at a human pace. It stops on the Review step: Submit application is always yours. It also
+  // stops on anything it can't answer, or if LinkedIn won't move on; fix it and click "Continue filling".
+  const LI_KEY = "rolewise:li";
+  const liActive = () => { const s = ss.get(LI_KEY); return !!s && !s.startsWith("paused:"); };
+  const liButtons = () => { const m = linkedinModal(); return m ? [...m.querySelectorAll("button")].filter(vis) : []; };
+  const liBtn = re => liButtons().find(b => re.test(norm(b.innerText || b.getAttribute("aria-label") || "")));
+  const liStep = () => { const m = linkedinModal(); if (!m) return "";
+    const h = m.querySelector("h3, h2"); const pr = m.querySelector("progress, [role=progressbar]");
+    return norm((h && h.innerText) || "") + "|" + ((pr && (pr.value || pr.getAttribute("aria-valuenow"))) || ""); };
+  const humanPause = () => sleep(1500 + Math.random() * 2000);
+  function liStop(why, list = []) {
+    const s = ss.get(LI_KEY);
+    if (s && !s.startsWith("paused:")) ss.set(LI_KEY, "paused:" + s);
+    show(`<b>${escH(why)}</b>` + (list.length ? `<ul style="margin:6px 0 0;padding-left:18px">${list.map(x => `<li>${escH(x)}</li>`).join("")}</ul>` : "") +
+      `<div style="margin-top:8px">Answer it on the form, then click <b>Continue filling</b>.</div>`);
+    setTab(list.length ? `${list.length} TO CHECK` : "PAUSED", "#9a5b00");
+    refreshState();
+  }
+  async function liStart(kitId) {
+    if (await linkedinCapReached(kitId)) {
+      show("You've reached today's 15 LinkedIn applications. Rolewise keeps this cap to protect your account; carry on tomorrow.");
+      return;
+    }
+    ss.set(LI_KEY, kitId); ss.set("rolewise:lastKit", kitId); ss.del("rolewise:liTries");
+    show("Filling every step of this Easy Apply. You'll only need to click <b>Submit application</b> at the end.");
+    setTab("FILLING…", "#1d3461");
+    refreshState();
+    liTick();
+  }
+  let liBusy = false;
+  async function liTick() {
+    if (!liActive() || liBusy || busy) return;
+    liBusy = true;
+    try {
+      const kitId = ss.get(LI_KEY);
+      if (!linkedinModal()) {   // not open yet: click Easy Apply once
+        if (!ss.get("rolewise:liClicked")) {
+          const ea = [...document.querySelectorAll("button, a")].find(b => vis(b) && /^easy apply$/i.test(norm(b.innerText)));
+          if (ea) { ss.set("rolewise:liClicked", "1"); await humanPause(); ea.click(); }
+          else if (+(ss.get("rolewise:liWait") || 0) > 6) {   // ~12 s and no Easy Apply: a company-site job
+            ss.del(LI_KEY); ss.del("rolewise:liWait");
+            toast("No Easy Apply on this job. Click Apply to open the company's form, then Fill page in the Rolewise menu.");
+          } else ss.set("rolewise:liWait", String(+(ss.get("rolewise:liWait") || 0) + 1));
+        }
+        return;
+      }
+      if (!ui.isConnected) document.body.appendChild(ui);
+      if (liBtn(/^submit application$/i) || /review your application/i.test(linkedinModal().innerText || "")) {
+        ss.del(LI_KEY); ss.del("rolewise:liClicked");
+        const kit = await kitFile(`kits/${kitId}.json`);
+        show(`<div style="font-weight:700">${escH(kit.company)}</div><div style="margin-top:6px;color:#1f7a4d;font-weight:700">Every step is filled ✓</div>` +
+          draftedNote() + `<div style="margin-top:6px">Read the review, then click <b>Submit application</b>.</div>`);
+        setTab("FILLED ✓", "#1f7a4d");
+        refreshState();
+        return;
+      }
+      const step = liStep();
+      const tries = JSON.parse(ss.get("rolewise:liTries") || "{}");
+      if ((tries[step] || 0) >= 2) {
+        const errs = [...linkedinModal().querySelectorAll(".artdeco-inline-feedback--error, [role=alert]")].filter(vis).map(e => norm(e.innerText)).filter(Boolean);
+        return liStop("LinkedIn won't move past this step.", errs.slice(0, 6));
+      }
+      await sleep(800);   // let the step finish rendering its questions
+      const r = await run(kitId, { auto: true });
+      if (!r) return liStop("Rolewise couldn't fill this step.");
+      if (r.missing.length) return liStop(`${r.missing.length} for you to answer on this step`, r.missing);
+      if (r.drafted && r.drafted.length) noteDrafted(r.drafted);
+      tries[step] = (tries[step] || 0) + 1;
+      ss.set("rolewise:liTries", JSON.stringify(tries));
+      const next = liBtn(/^(next|review|continue( to next step)?|review your application)$/i);
+      if (!next) return liStop("Couldn't find Next on this step.");
+      await humanPause();
+      next.click();   // never "Submit application": that one is yours
+      for (let i = 0; i < 20 && liStep() === step; i++) await sleep(500);
+    } catch (e) {
+      show(`Rolewise stopped: ${escH(e.message)}`);
+    } finally { liBusy = false; }
+  }
+  // "Continue filling" after a stop.
+  if (LINKEDIN) btn.addEventListener("click", e => {
+    const s = ss.get(LI_KEY);
+    if (s && s.startsWith("paused:")) { e.stopImmediatePropagation(); liStart(s.slice(7)); }
+  }, true);
 
   // ---------- Workday ----------
   // Opened from the Rolewise menu (or "Fill all pages"): Rolewise fills each page, clicks Save and Continue, and stops
@@ -1040,7 +1159,7 @@
         ss.del(WD_KEY);
         ss.set("rolewise:lastKit", kit.id);
         show(`<div style="font-weight:700">${escH(kit.company)}</div><div style="margin-top:6px;color:#1f7a4d;font-weight:700">Every page is filled ✓</div>` +
-          `<div style="margin-top:6px">Read the Review page, then click <b>Submit</b>.</div>`);
+          draftedNote() + `<div style="margin-top:6px">Read the Review page, then click <b>Submit</b>.</div>`);
         setTab("FILLED ✓", "#1f7a4d");
         refreshState();
         return;
@@ -1054,11 +1173,14 @@
       show(`Filling: ${escH(step.replace(/^./, c => c.toUpperCase()))}…`);
       await sleep(1500);   // let the page finish loading its fields
       const r = await wdFillPage(kit);
+      // Open questions on this page: draft them, then carry on (they show again on the Review page to check).
+      const wdBars = addDraftBars(kit, [...document.querySelectorAll("main textarea, main input[type=text]")], r.missing);
+      const wdAuto = await autoDraft(wdBars, r.missing, msg => show(escH(msg)));
+      if (wdAuto.length) { r.missing = r.missing.filter(m => !wdAuto.includes(m)); noteDrafted(wdAuto); }
       if (r.missing.length) {
         document.querySelectorAll("main button[aria-haspopup=listbox], main input, main textarea").forEach(el => {
           if (r.missing.includes(labelFor(el).replace(/select one|required/gi, "").trim())) el.style.outline = "3px solid #e0a800";
         });
-        addDraftBars(kit, [...document.querySelectorAll("main textarea, main input[type=text]")], r.missing);
         return wdStop(kit, `${r.missing.length} for you to answer on this page`, r.missing);
       }
       tries[step] = (tries[step] || 0) + 1;
@@ -1095,6 +1217,13 @@
       chrome.runtime.sendMessage({ type: "rolewise-native", payload: { action: "skip", id: kit.id, reason: "posting-closed (seen when opened from the queue)" } }, () => {});
       chrome.storage.local.get({ submitted: [] }, d => { if (!d.submitted.includes(kit.id)) chrome.storage.local.set({ submitted: d.submitted.concat(kit.id) }); });
     }, 7000);
+  }
+  // LinkedIn, opened from the queue: start the Easy Apply autopilot for this job (it clicks Easy Apply itself).
+  if (LINKEDIN && window.top === window && /(rolewise|jobify)-fill/.test(location.hash)) {
+    setTimeout(() => loadIndex().then(index => {
+      const k = matchKit(index);
+      if (k && !ss.get(LI_KEY) && k.mode !== "company-site") { ss.del("rolewise:liClicked"); liStart(k.id); }
+    }).catch(() => {}), 3000);
   }
   // Opened from the Rolewise menu: remember the job for this tab, so the fill survives Workday's redirects and sign-in.
   if (WORKDAY && window.top === window && /(rolewise|jobify)-fill/.test(location.hash)) {

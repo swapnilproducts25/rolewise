@@ -17,8 +17,15 @@ def _cv():
 
 
 def file_name(kind, company, ext="docx"):
-    """kind = 'CV' or 'Cover Letter' -> '<prefix> - CV - <Company>.docx'."""
-    return f"{USER.get('file_prefix') or USER.get('name', 'Candidate')} - {kind} - {company}.{ext}"
+    """kind = 'CV' or 'Cover Letter' -> '<prefix> - CV - <Company>.docx'. Characters Windows can't have in a file
+    name (a cloud run may write them, then the laptop can't check the repo out) are replaced."""
+    return f"{USER.get('file_prefix') or USER.get('name', 'Candidate')} - {kind} - {safe(company)}.{ext}"
+
+
+def safe(name):
+    """'DeepRec.ai (client: global tech group)' -> 'DeepRec.ai (client - global tech group)'."""
+    name = re.sub(r"\s*:\s*", " - ", str(name))
+    return re.sub(r'[<>"/\\|?*\x00-\x1f]', "", name).strip(" .")
 
 
 def file_glob(kind="*"):

@@ -30,3 +30,6 @@ daily_caps:
 auto_prepare_min_fit: 60
 prepare_per_location: 10      # new jobs prepared per location group every run, even if earlier ones are still waiting
 fresh_min_fit: 60             # postings from the last 7 days with at least this fit are always prepared the same day
+# The queue: keep it short enough to act on.
+ready_cap: 40                 # at most this many ready jobs; the daily run retires the lowest-ranked extras (restorable)
+queue_today: 12               # the queue and the Inbox show this many as "Today", best first; the rest fold away

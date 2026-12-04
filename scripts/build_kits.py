@@ -85,6 +85,12 @@ def freshness(j):
     return {"age": age, "posted": str(j.get("posted") or "")[:10], "urgency": urgency}
 
 
+def why_line(j):
+    """One line on why the job fits, for the queue (the fit summary without its STRONG/ADJACENT/STRETCH prefix)."""
+    why = re.sub(r"^(ADJACENT|STRONG|STRETCH)\.\s*", "", j.get("fit_summary") or "", flags=re.I).strip()
+    return why if len(why) <= 140 else why[:137].rsplit(" ", 1)[0] + "…"
+
+
 def city_of(job):
     loc = (job.get("location") or "").split(",")[0].strip()
     return loc or "the role's city"
@@ -453,10 +459,13 @@ def main(ids):
                       "mode": mode.get(k["id"], ""), "group": group(by_id.get(k["id"]) or {}),
                       "location": (by_id.get(k["id"]) or {}).get("location") or "",
                       "salary_eur": (by_id.get(k["id"]) or {}).get("salary_eur"),
+                      "why": why_line(by_id.get(k["id"]) or {}),
                       **freshness(by_id.get(k["id"]) or {})})
     (KITS / "index.json").write_text(json.dumps(index, indent=2, ensure_ascii=False), encoding="utf-8")
     (KITS / "rules.json").write_text(json.dumps(RULES, indent=1, ensure_ascii=False), encoding="utf-8")
+    prefs = yaml.safe_load((ROOT / "profile" / "preferences.yaml").read_text(encoding="utf-8")) or {}
     (KITS / "status.json").write_text(json.dumps({"paused": bool(USER.get("paused")), "paused_until": USER.get("paused_until") or "",
+                                                  "queue_today": prefs.get("queue_today") or 12,
                                                   "email": USER.get("email", ""), "inbox_url": USER.get("inbox_url", ""),
                                                   "interviews": [{"id": j["id"], "label": f"{j['company']} · {j['title']}",
                                                                   "debriefed": debriefed(j)}
