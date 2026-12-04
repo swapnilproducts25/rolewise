@@ -282,26 +282,40 @@
     input.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
     return name;
   }
-  // SmartRecruiters asks for Experience and Education as separate entries ("Add" per job). Its own "apply with resume"
-  // box reads the CV and fills them, with name and contact details: so the CV goes there first, once per form.
-  async function smartRecruitersPrefill(kit, report) {
-    if (location.hostname !== "jobs.smartrecruiters.com" || !kit.files.cv) return;
-    const zone = deepAll(document, "input[type=file]").find(i => hostTags(i).includes("oc-apply-with-resume"));
-    const key = `rolewise:srPrefill:${kit.id}:${location.pathname}`;
-    try { if (!zone || sessionStorage.getItem(key)) return; sessionStorage.setItem(key, "1"); } catch (e) { if (!zone) return; }
-    show("Reading your CV into the form (experience and education)…");
+  // Resume autofill: many forms read an uploaded CV and fill name, contact, experience and education themselves
+  // (Workable "Import resume from", Ashby "Autofill from resume", SmartRecruiters "apply with resume"). Rolewise uses it
+  // first, once per form, then fills everything else over it (its own answers win for contact details and questions)
+  // and drafts the open questions. The parsed experience and education entries are the form's own: check the dates.
+  const autofillZone = el => !!(el.closest && el.closest("[data-ui^=autofill], [class*=autofill i], [id*=autofill i]"))
+    || hostTags(el).includes("oc-apply-with-resume")
+    || /autofill|import (your )?(resume|cv)|apply with (your )?(resume|cv)|upload (your )?(resume|cv) to (auto)?fill/i.test(nearText(el));
+  async function resumeAutofill(kit, report) {
+    if (!kit.files.cv || STEP_MODE || WORKDAY) return;
+    const key = `rolewise:autofill:${kit.id}:${location.pathname}`;
+    try { if (sessionStorage.getItem(key)) return; } catch (e) {}
+    // Workable keeps its upload box inside the "Import resume from" menu: open it to reach "My computer".
+    const menu = document.querySelector("[data-ui=autofill-button] button[aria-haspopup]");
+    if (menu && !document.querySelector("[data-ui=autofill-computer] input[type=file]")) { menu.click(); await sleep(700); }
+    const zone = deepAll(document, "input[type=file]").find(autofillZone);
+    if (!zone) { if (menu) menu.click(); return; }
+    try { sessionStorage.setItem(key, "1"); } catch (e) {}
+    show("Reading your CV into the form first (the form's own autofill)…");
+    const before = deepAll(document, "input, textarea").filter(e => e.type !== "file" && e.value).length;
     await putFile(zone, kit, "cv");
-    const filledIn = () => /\S/.test(((document.querySelector("oc-experience") || {}).innerText || "").replace(/Experience|\*|Add/g, ""));
-    for (let i = 0; i < 40 && !filledIn(); i++) await sleep(500);   // up to 20 s for the CV to be read
-    await sleep(1500);
-    report.filled.push(filledIn() ? "Experience and education (read from your CV: check the dates)" : "CV sent to the form's autocomplete");
+    const entries = () => /\S/.test(((document.querySelector("oc-experience, [data-ui=experience]") || {}).innerText || "")
+      .replace(/Experience|\(Optional\)|\*|\+?\s*Add/gi, ""));
+    const grew = () => deepAll(document, "input, textarea").filter(e => e.type !== "file" && e.value).length > before + 2;
+    for (let i = 0; i < 40 && !entries() && !grew(); i++) await sleep(500);   // up to 20 s for the CV to be read
+    await sleep(2000);   // let the form finish writing what it read
+    report.filled.push(entries() ? "Experience and education (read from your CV by the form: check the dates)"
+      : grew() ? "Details read from your CV by the form" : "CV sent to the form's autofill");
   }
 
   async function attachFiles(kit, report) {
-    await smartRecruitersPrefill(kit, report);
+    await resumeAutofill(kit, report);
     // Upload widgets (Homerun, Workable) can render after the text fields: wait up to 8s for them.
     for (let i = 0; i < (STEP_MODE ? 2 : 16) && !deepAll(ROOT, "input[type=file]").length; i++) await sleep(500);
-    const inputs = deepAll(ROOT, "input[type=file]");
+    const inputs = deepAll(ROOT, "input[type=file]").filter(i => !autofillZone(i));   // the autofill box was used above
     for (const input of inputs) {
       const L = low(labelFor(input) + " " + input.id + " " + input.name + " " + nearText(input));
       const kind = /cover/.test(L) ? "cover_letter" : /resume|cv\b|curriculum/.test(L) ? "cv" : null;

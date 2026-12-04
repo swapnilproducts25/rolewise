@@ -28,7 +28,7 @@ Free and open source. Your data stays in your own accounts.
   afterwards with debriefs, follow-ups and offer negotiation.
 - **Coaches you** each week: what's working and what to change.
 - Optional **Rolewise Fill** Chrome add-on (laptop): a queue of ready jobs; one click opens the form and fills it
-  (CV, cover letter, answers, salary band, dropdowns). Works on Greenhouse, Lever, Ashby, Workable, SmartRecruiters,
+  (CV, cover letter, answers, salary band, dropdowns). Where a form can read your CV itself ("Import resume", "Autofill from resume") it uses that first, then fills the rest. Works on Greenhouse, Lever, Ashby, Workable, SmartRecruiters,
   Homerun, LinkedIn Easy Apply (it fills every step and stops on Review) and **Workday**: there it fills every page (your work
   history, each degree, languages, the questions) and stops on Review; you only sign in and click Submit. Any other
   form works with **Fill this page** (Alt+Shift+F). You check the form and click Submit. Queued jobs open the
